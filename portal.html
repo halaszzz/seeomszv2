@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>SeeMTA V2 - OMSZ DOLGOZÓI</title>
+    <link rel="stylesheet" href="style.css">
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+</head>
+<body>
+
+<div class="layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <h2>Országos Mentőszolgálat</h2>
+
+        <button class="menu-btn active" onclick="showPage('overview', this)">Áttekintés</button>
+        <button class="menu-btn" onclick="showPage('duty', this)">Duty Percek</button>
+        <button class="menu-btn" onclick="showPage('reports', this)">Jelentések</button>
+        <button id="leaderMenu" class="menu-btn hidden" onclick="window.location.href='leader.html'">Leader Részleg</button>
+
+        <div class="sidebar-bottom">
+            <button onclick="logout()">Kijelentkezés</button>
+        </div>
+    </aside>
+
+    <!-- MAIN -->
+    <div class="main">
+
+        <header>
+            <h1>Áttekintés</h1>
+            <p id="userInfo"></p>
+        </header>
+
+        <!-- ÁTTEKINTÉS -->
+        <section id="overview" class="page">
+    <h2>Áttekintés</h2>
+
+    <div class="overview-grid">
+        <div class="overview-card">
+            <span>Név</span>
+            <b id="overviewName">-</b>
+        </div>
+
+        <div class="overview-card">
+            <span>Rang</span>
+            <b id="overviewRank">-</b>
+        </div>
+
+        <div class="overview-card">
+            <span><span>Heti duty percek</span></span>
+            <b id="weeklyDuties">0</b>
+        </div>
+
+        <div class="overview-card">
+            <span>Heti jelentés</span>
+            <b id="weeklyReports">0</b>
+        </div>
+    </div>
+</section>
+
+        <!-- SZOLGÁLAT -->
+        <section id="duty" class="page hidden">
+    <div class="duty-center">
+
+        <div class="duty-card">
+            <h2>Duty perc leadás</h2>
+
+            <input id="dutyStartDate" type="text" placeholder="Év / Hó / Nap">
+
+            <div class="time-row">
+                <select id="dutyStartHour"></select>
+                <span>:</span>
+                <select id="dutyStartMinute"></select>
+            </div>
+
+            <input id="dutyEndDate" type="text" placeholder="Év / Hó / Nap">
+
+            <div class="time-row">
+                <select id="dutyEndHour"></select>
+                <span>:</span>
+                <select id="dutyEndMinute"></select>
+            </div>
+
+            <textarea
+                id="dutyLog"
+                placeholder="log a szolgálat kezdése, leadásáról."
+            ></textarea>
+
+                        <button onclick="submitDuty()">Duty perc mentése</button>
+            <p id="dutyMessage"></p>
+        </div>
+
+        <div class="duty-history-section">
+            <h3>Leadott duty percek</h3>
+            <div id="dutyHistory" class="history-list"></div>
+        </div>
+
+    </div>
+</section>
+
+        <section id="reports" class="page hidden">
+    <div class="duty-center">
+
+        <div class="duty-card">
+            <h2>Jelentések</h2>
+            <p class="muted">Jelentés leadása</p>
+
+            <div class="report-checks">
+                <label><input type="checkbox" value="VIZS"> VIZS</label>
+                <label><input type="checkbox" value="KÖT"> KÖT</label>
+                <label><input type="checkbox" value="GYÓGY"> GYÓGY</label>
+                <label><input type="checkbox" value="KÉP"> KÉP</label>
+                <label><input type="checkbox" value="HAMIS HÍVÁS"> HAMIS HÍVÁS</label>
+            </div>
+
+            <textarea
+                id="reportImgur"
+                placeholder="csak imgur linket fogadunk el!"
+            ></textarea>
+
+            <button onclick="submitReport()">Jelentés leadása</button>
+            <p id="reportMessage"></p>
+        </div>
+
+        <div class="report-history-section">
+            <h3 id="reportsTitle">Jelentés előzmények</h3>
+            <div id="reportsHistory" class="history-list"></div>
+        </div>
+
+    </div>
+</section>
+
+    </div>
+</div>
+
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_Hi2HSolTUKH8H-YeAmHh3AJqhV9lsLFSMDa85Vuobod-Z3kEJGqtLN36FuQLzROD0w/exec";
+
+const user = JSON.parse(localStorage.getItem("user"));
+
+// nincs login → vissza
+if (!user) {
+    window.location.href = "index.html";
+}
+
+// user info
+document.getElementById("userInfo").textContent =
+    `${user.name} | ${user.rank} | ${user.role}`;
+
+// leader menü
+if (
+    String(user.role).toLowerCase() === "leader" ||
+    String(user.role).toLowerCase() === "admin" ||
+    String(user.dbAdmin).toLowerCase() === "true"
+) {
+    document.getElementById("leaderMenu").classList.remove("hidden");
+}
+
+// oldal váltás
+function showPage(pageId, btn) {
+    document.querySelectorAll(".page").forEach(p => p.classList.add("hidden"));
+    document.getElementById(pageId).classList.remove("hidden");
+
+    document.querySelectorAll(".menu-btn").forEach(b => b.classList.remove("active"));
+    if (btn) btn.classList.add("active");
+}
+
+// dátum formázás
+function formatHungarianDateTime(value) {
+    if (!value) return "";
+
+    const date = new Date(value);
+
+    return date.toLocaleString("hu-HU", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+}
+
+function fillHourMinuteSelects() {
+    const hourSelects = [
+        document.getElementById("dutyStartHour"),
+        document.getElementById("dutyEndHour")
+    ];
+
+    const minuteSelects = [
+        document.getElementById("dutyStartMinute"),
+        document.getElementById("dutyEndMinute")
+    ];
+
+    hourSelects.forEach(select => {
+        select.innerHTML = "";
+
+        for (let h = 0; h < 24; h++) {
+            const value = String(h).padStart(2, "0");
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = value;
+            select.appendChild(option);
+        }
+    });
+
+    minuteSelects.forEach(select => {
+        select.innerHTML = "";
+
+        for (let m = 0; m < 60; m += 5) {
+            const value = String(m).padStart(2, "0");
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = value;
+            select.appendChild(option);
+        }
+    });
+}
+
+flatpickr("#dutyStartDate", {
+    dateFormat: "Y/m/d",
+    disableMobile: true
+});
+
+flatpickr("#dutyEndDate", {
+    dateFormat: "Y/m/d",
+    disableMobile: true
+});
+
+function isLeaderUser() {
+    return (
+        String(user.role).toLowerCase() === "leader" ||
+        String(user.role).toLowerCase() === "admin" ||
+        String(user.dbAdmin).toLowerCase() === "true"
+    );
+}
+
+async function loadReportsHistory() {
+    const title = document.getElementById("reportsTitle");
+    const container = document.getElementById("reportsHistory");
+
+    if (!title || !container) return;
+
+    title.textContent = isLeaderUser()
+        ? "Leadott jelentések"
+        : "Saját jelentéseid";
+
+    container.innerHTML = "<p>Betöltés...</p>";
+
+    try {
+        const url =
+            `${SCRIPT_URL}?action=getReports` +
+            `&userId=${encodeURIComponent(user.id)}` +
+            `&role=${encodeURIComponent(user.role)}` +
+            `&dbAdmin=${encodeURIComponent(user.dbAdmin)}`;
+
+        const res = await fetch(url);
+        const data = await res.json();
+
+        container.innerHTML = "";
+
+        if (!data.success) {
+            container.innerHTML = `<p>${data.message || "Nem sikerült betölteni a jelentéseket."}</p>`;
+            return;
+        }
+
+        if (!data.reports || data.reports.length === 0) {
+            container.innerHTML = "<p>Nincs jelentés.</p>";
+            return;
+        }
+
+        data.reports.forEach(report => {
+            const div = document.createElement("div");
+            div.className = "history-item";
+
+            const reportDate = report.createdAt
+                ? new Date(report.createdAt).toLocaleString("hu-HU")
+                : "-";
+
+            div.innerHTML = `
+                ${isLeaderUser() ? `<div class="history-line"><b>Beküldő:</b> ${report.name || "-"}</div>` : ""}
+
+                <div class="history-line">
+                    <b>Típus:</b> ${report.types || "-"}
+                </div>
+
+                <div class="history-line">
+                    <b>Link / megjegyzés:</b> ${report.imgurLink || "-"}
+                </div>
+
+                <div class="history-line">
+                    <b>Dátum:</b> ${reportDate}
+                </div>
+            `;
+
+            container.appendChild(div);
+        });
+    } catch (err) {
+        console.error(err);
+        container.innerHTML = "<p>Hálózati hiba a jelentések betöltésénél.</p>";
+    }
+}
+
+async function loadOverviewStats() {
+    document.getElementById("overviewName").textContent = user.name;
+    document.getElementById("overviewRank").textContent = user.rank;
+
+    const url = `${SCRIPT_URL}?action=getWeeklyStats&userId=${encodeURIComponent(user.id)}`;
+    const res = await fetch(url);
+    const data = await res.json();
+
+    if (!data.success) return;
+
+    document.getElementById("weeklyDuties").textContent = data.duties;
+    document.getElementById("weeklyReports").textContent = data.reports;
+}
+
+fillHourMinuteSelects();
+
+// szolgálat leadás
+async function submitDuty() {
+    const startDate = document.getElementById("dutyStartDate").value;
+    const startHour = document.getElementById("dutyStartHour").value;
+    const startMinute = document.getElementById("dutyStartMinute").value;
+
+    const endDate = document.getElementById("dutyEndDate").value;
+    const endHour = document.getElementById("dutyEndHour").value;
+    const endMinute = document.getElementById("dutyEndMinute").value;
+
+    const log = document.getElementById("dutyLog").value.trim();
+    const msg = document.getElementById("dutyMessage");
+
+    if (!startDate || !endDate) {
+        msg.textContent = "Add meg a kezdés és leadás dátumát!";
+        return;
+    }
+
+    const start = `${startDate} ${startHour}:${startMinute}`;
+    const end = `${endDate} ${endHour}:${endMinute}`;
+
+    try {
+        msg.textContent = "Mentés folyamatban...";
+
+        const url =
+            `${SCRIPT_URL}?action=addDuty` +
+            `&userId=${encodeURIComponent(user.id)}` +
+            `&name=${encodeURIComponent(user.name)}` +
+            `&start=${encodeURIComponent(start)}` +
+            `&end=${encodeURIComponent(end)}` +
+            `&log=${encodeURIComponent(log)}`;
+
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (!data.success) {
+            msg.textContent = data.message || "Hiba történt!";
+            return;
+        }
+
+        msg.textContent = "Szolgálat sikeresen mentve!";
+
+        document.getElementById("dutyLog").value = "";
+        await loadDutyHistory();
+
+    } catch (err) {
+        console.error(err);
+        msg.textContent = "Hálózati hiba!";
+    }
+}
+
+// Duty History Betöltés
+async function loadDutyHistory() {
+    const res = await fetch(`${SCRIPT_URL}?action=getDutyLogs&userId=${user.id}`);
+    const data = await res.json();
+
+    const container = document.getElementById("dutyHistory");
+    container.innerHTML = "";
+
+    if (!data.logs || data.logs.length === 0) {
+        container.innerHTML = "<p>Nincs szolgálatod.</p>";
+        return;
+    }
+
+    data.logs.forEach(log => {
+        const div = document.createElement("div");
+        div.className = "history-item";
+
+       div.innerHTML = `
+    <div class="history-line">
+        <b>Duty kezdése:</b> ${formatHungarianDateTime(log.start)}
+    </div>
+
+    <div class="history-line">
+        <b>Duty vége:</b> ${formatHungarianDateTime(log.end)}
+    </div>
+
+    <div class="history-note">
+        ${log.log ? log.log : ""}
+    </div>
+`;
+
+        container.appendChild(div);
+    });
+}
+
+// dolgozók betöltése
+async function loadEmployees() {
+    try {
+        const res = await fetch(`${SCRIPT_URL}?action=employees`);
+        const data = await res.json();
+
+        const table = document.getElementById("employeesTable");
+        table.innerHTML = "";
+
+        data.employees.forEach(emp => {
+            const tr = document.createElement("tr");
+
+            tr.innerHTML = `
+                <td>${emp.id}</td>
+                <td>${emp.name}</td>
+                <td>${emp.rank}</td>
+                <td>${emp.role}</td>
+                <td>${emp.active}</td>
+            `;
+
+            table.appendChild(tr);
+        });
+
+    } catch (err) {
+        console.error(err);
+    }
+}
+
+async function submitReport() {
+    const imgurLink = document.getElementById("reportImgur").value.trim();
+    const msg = document.getElementById("reportMessage");
+
+    const selectedTypes = Array.from(
+        document.querySelectorAll(".report-checks input:checked")
+    ).map(input => input.value);
+
+    if (selectedTypes.length === 0) {
+        msg.textContent = "Jelölj ki legalább egy típust!";
+        return;
+    }
+
+    try {
+        msg.textContent = "Jelentés mentése...";
+
+        const url =
+            `${SCRIPT_URL}?action=addReport` +
+            `&userId=${encodeURIComponent(user.id)}` +
+            `&name=${encodeURIComponent(user.name)}` +
+            `&types=${encodeURIComponent(selectedTypes.join(", "))}` +
+            `&imgurLink=${encodeURIComponent(imgurLink)}`;
+
+        const res = await fetch(url);
+        const data = await res.json();
+
+        msg.textContent = data.message || "Jelentés leadva!";
+
+        if (data.success) {
+            document.getElementById("reportImgur").value = "";
+            document.querySelectorAll(".report-checks input").forEach(input => {
+                input.checked = false;
+            });
+
+            await loadReportsHistory();
+        }
+    } catch (err) {
+        console.error(err);
+        msg.textContent = "Hálózati hiba a jelentés mentésénél.";
+    }
+}
+
+async function loadOverview() {
+    document.getElementById("overviewName").textContent = user.name || "-";
+    document.getElementById("overviewRank").textContent = user.rank || "-";
+
+    const res = await fetch(
+        `${SCRIPT_URL}?action=getWeeklyStats&userId=${encodeURIComponent(user.id)}`
+    );
+
+    const data = await res.json();
+
+    if (data.success) {
+        document.getElementById("weeklyDuties").textContent = data.duties;
+        document.getElementById("weeklyReports").textContent = data.reports;
+    }
+}
+
+// logout
+function logout() {
+    localStorage.removeItem("user");
+    window.location.href = "index.html";
+}
+// init
+loadEmployees();
+loadDutyHistory();
+loadReportsHistory();
+loadOverview();
+</script>
+
+</body>
+</html>

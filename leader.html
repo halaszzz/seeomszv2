@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>SEEMTA V2 - OMSZ Leader</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="layout">
+
+    <aside class="sidebar">
+        <h2>Országos Mentőszolgálat Leader Team</h2>
+
+        <button class="menu-btn" onclick="window.location.href='portal.html'">Áttekintés</button>
+        <button class="menu-btn" onclick="window.location.href='portal.html'">Szolgálat</button>
+        <button class="menu-btn" onclick="window.location.href='portal.html'">Jelentések</button>
+        <button class="menu-btn active">Leader Részleg</button>
+
+        <div class="sidebar-bottom">
+            <button onclick="logout()">Kijelentkezés</button>
+        </div>
+    </aside>
+
+    <main class="main leader-main">
+        <header class="leader-header">
+            <div>
+                <h1>Leader részleg</h1>
+                <p id="userInfo"></p>
+                <span id="activeCount" class="subline">0 aktív account</span>
+            </div>
+
+            <div class="leader-top-actions">
+                <button onclick="loadEmployees()" class="outline-btn">Adatok frissítése</button>
+                <button onclick="openCreateModal()" class="primary-btn">Felhasználó hozzáadása</button>
+            </div>
+        </header>
+
+        <section class="leader-controls">
+            <input id="searchInput" type="text" placeholder="Keresés név, rang, account fajta alapján..." oninput="renderEmployees()">
+
+            <select id="roleFilter" onchange="renderEmployees()">
+                <option value="">Összes fajta account</option>
+                <option value="admin">admin</option>
+                <option value="leader">leader</option>
+                <option value="user">user</option>
+            </select>
+
+            <select id="statusFilter" onchange="renderEmployees()">
+                <option value="">Összes státusz</option>
+                <option value="true">Aktív</option>
+                <option value="false">Inaktív</option>
+            </select>
+        </section>
+
+        <section class="page leader-panel">
+            <h2>Frakciótagok</h2>
+            <div id="employeesList" class="leader-list"></div>
+        </section>
+
+        <p id="leaderMessage"></p>
+    </main>
+</div>
+
+<!-- EDIT / CREATE MODAL -->
+<div id="editModal" class="modal hidden">
+    <div class="modal-card">
+        <button class="modal-close" onclick="closeModal()">×</button>
+
+        <h2 id="modalTitle">Dolgozó szerkesztése</h2>
+
+        <input type="hidden" id="editId">
+
+        <label>Felhasználónév *</label>
+        <input id="editName" type="text" placeholder="Név">
+
+        <label>Jelszó *</label>
+        <input id="editPassword" type="text" placeholder="Jelszó">
+
+        <label>Account fajta *</label>
+        <select id="editRole">
+            <option value="user">user</option>
+            <option value="leader">leader</option>
+            <option value="admin">admin</option>
+        </select>
+
+        <label>Beosztás *</label>
+        <select id="editRank" onchange="updateRankOrder()">
+            <option value="">— Válassz beosztást —</option>
+            <option value="Szekundáns Mentőápoló">Szekundáns Mentőápoló</option>
+            <option value="A Kompetenciás Mentőápoló">A Kompetenciás Mentőápoló</option>
+            <option value="B Kompetenciás Mentőápoló">B Kompetenciás Mentőápoló</option>
+            <option value="Mentőtechnikus">Mentőtechnikus</option>
+            <option value="Mentőtiszt">Mentőtiszt</option>
+            <option value="Vezető Mentőtiszt">Vezető Mentőtiszt</option>
+            <option value="Orvos">Orvos</option>
+            <option value="Állomásvezető-helyettes">Állomásvezető-helyettes</option>
+            <option value="Állomásvezető">Állomásvezető</option>
+            <option value="Regionális Igazgató">Regionális Igazgató</option>
+            <option value="admin">admin</option>
+        </select>
+
+        <input id="editRankOrder" type="hidden" readonly>
+
+        <label>Aktív</label>
+        <select id="editActive">
+            <option value="true">Aktív</option>
+            <option value="false">Inaktív</option>
+        </select>
+
+        <label class="db-row">
+            <input id="editDbAdmin" type="checkbox">
+            <span>
+                <b>Leader/admin hozzáférés</b>
+                <small>Leader, admin jogosultság és hozzáférés</small>
+            </span>
+        </label>
+
+        <div class="modal-actions">
+            <button onclick="closeModal()" class="outline-btn">Mégse</button>
+            <button onclick="saveUser()" class="primary-btn">✓ Mentés</button>
+        </div>
+    </div>
+</div>
+
+<!-- STATS MODAL -->
+<div id="statsModal" class="modal hidden">
+    <div class="modal-card stats-modal-card">
+        <button class="modal-close" onclick="closeStatsModal()">×</button>
+
+        <h2>Felhasználó adatai</h2>
+
+        <div class="profile-box">
+            <div id="statsAvatar" class="big-avatar">?</div>
+            <div>
+                <h3 id="statsName">-</h3>
+                <p id="statsRank">-</p>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stats-card">
+                <span>Leadott jelentések</span>
+                <b id="statsReports">0</b>
+            </div>
+            <div class="stats-card">
+                <span>Duty percek</span>
+                <b id="statsMinutes">0</b>
+            </div>
+        </div>
+
+        <h3 class="mini-title">Legutóbbi jelentések</h3>
+        <div id="statsReportsList" class="mini-list"></div>
+    </div>
+</div>
+
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_Hi2HSolTUKH8H-YeAmHh3AJqhV9lsLFSMDa85Vuobod-Z3kEJGqtLN36FuQLzROD0w/exec";
+
+const user = JSON.parse(localStorage.getItem("user"));
+let employees = [];
+let editMode = "edit";
+
+if (!user) {
+    window.location.href = "index.html";
+}
+
+const allowed =
+    String(user.role).toLowerCase() === "leader" ||
+    String(user.role).toLowerCase() === "admin" ||
+    String(user.dbAdmin).toLowerCase() === "true";
+
+if (!allowed) {
+    window.location.href = "portal.html";
+}
+
+document.getElementById("userInfo").textContent =
+    `${user.name} | ${user.rank} | ${user.role}`;
+
+function leaderMsg(text) {
+    document.getElementById("leaderMessage").textContent = text;
+}
+
+function rankClass(rank) {
+    const r = String(rank || "").toLowerCase();
+
+    if (r.includes("rendszergazda") || r.includes("creator") || r.includes("admin")) return "rank-gold";
+    if (r.includes("vezető") || r.includes("parancsnok") || r.includes("fő")) return "rank-red";
+    if (r.includes("őrnagy") || r.includes("hadnagy")) return "rank-green";
+    if (r.includes("százados") || r.includes("alezredes")) return "rank-blue";
+    if (r.includes("mentőtiszt") || r.includes("orvos")) return "rank-teal";
+
+    return "rank-default";
+}
+
+function getInitials(name) {
+    return String(name || "?").trim().charAt(0).toUpperCase();
+}
+
+function normalizeBool(value) {
+    return String(value).toLowerCase() === "true";
+}
+
+async function loadEmployees() {
+    const res = await fetch(`${SCRIPT_URL}?action=employees`);
+    const data = await res.json();
+
+    if (!data.success || !data.employees) {
+        leaderMsg("Nem sikerült betölteni a dolgozókat.");
+        return;
+    }
+
+    employees = data.employees;
+    renderEmployees();
+}
+
+function renderEmployees() {
+    const list = document.getElementById("employeesList");
+    const search = document.getElementById("searchInput").value.toLowerCase();
+    const roleFilter = document.getElementById("roleFilter").value.toLowerCase();
+    const statusFilter = document.getElementById("statusFilter").value;
+
+    list.innerHTML = "";
+
+    const filtered = employees.filter(emp => {
+        const haystack = `${emp.name} ${emp.rank} ${emp.role}`.toLowerCase();
+        const roleOk = !roleFilter || String(emp.role).toLowerCase() === roleFilter;
+        const statusOk = !statusFilter || String(emp.active).toLowerCase() === statusFilter;
+
+        return haystack.includes(search) && roleOk && statusOk;
+    });
+
+    const activeCount = employees.filter(e => normalizeBool(e.active)).length;
+    document.getElementById("activeCount").textContent = `${activeCount} aktív dolgozó`;
+
+    if (filtered.length === 0) {
+        list.innerHTML = `<p class="empty-text">Nincs találat.</p>`;
+        return;
+    }
+
+    filtered.forEach(emp => {
+        const row = document.createElement("div");
+        row.className = "leader-row";
+
+        row.innerHTML = `
+            <div class="leader-left">
+                <div class="leader-avatar">${getInitials(emp.name)}</div>
+
+                <div class="leader-info">
+                    <div class="leader-name">${emp.name || "-"}</div>
+                    <div class="leader-sub">ID: ${emp.id || "-"} | Role: ${emp.role || "-"}</div>
+                </div>
+            </div>
+
+            <div class="leader-right">
+                <span class="rank-badge ${rankClass(emp.rank)}">${emp.rank || "-"}</span>
+                <span class="status-badge ${normalizeBool(emp.active) ? "active-user" : "inactive-user"}">
+                    ${normalizeBool(emp.active) ? "Aktív" : "Inaktív"}
+                </span>
+
+                <button class="icon-btn stats-btn" title="Profil / statisztika" onclick="openStats('${emp.id}')">📊</button>
+                <button class="icon-btn edit-btn" title="Szerkesztés" onclick="openEditModal('${emp.id}')">✏️</button>
+                <button class="icon-btn delete-btn" title="Törlés" onclick="deleteUser('${emp.id}')">🗑</button>
+            </div>
+        `;
+
+        list.appendChild(row);
+    });
+}
+
+function openCreateModal() {
+    editMode = "create";
+
+    document.getElementById("modalTitle").textContent = "Felhasználó hozzáadása";
+    document.getElementById("editId").value = "";
+    document.getElementById("editName").value = "";
+    document.getElementById("editPassword").value = "";
+    document.getElementById("editRole").value = "user";
+    document.getElementById("editRank").value = "";
+    updateRankOrder();
+    document.getElementById("editActive").value = "true";
+    document.getElementById("editDbAdmin").checked = false;
+
+    document.getElementById("editModal").classList.remove("hidden");
+}
+
+function openEditModal(id) {
+    editMode = "edit";
+
+    const emp = employees.find(e => String(e.id) === String(id));
+    if (!emp) return;
+
+    document.getElementById("modalTitle").textContent = "Dolgozó szerkesztése";
+    document.getElementById("editId").value = emp.id || "";
+    document.getElementById("editName").value = emp.name || "";
+    document.getElementById("editPassword").value = emp.password || "";
+    document.getElementById("editRole").value = emp.role || "user";
+    document.getElementById("editRank").value = emp.rank || "";
+    updateRankOrder();
+    document.getElementById("editActive").value = String(emp.active).toLowerCase() === "false" ? "false" : "true";
+    document.getElementById("editDbAdmin").checked = normalizeBool(emp.dbAdmin);
+
+    document.getElementById("editModal").classList.remove("hidden");
+}
+
+function closeModal() {
+    document.getElementById("editModal").classList.add("hidden");
+}
+
+async function saveUser() {
+    const id = document.getElementById("editId").value;
+    const name = document.getElementById("editName").value.trim();
+    const password = document.getElementById("editPassword").value.trim();
+    const role = document.getElementById("editRole").value;
+    updateRankOrder();
+    const rank = document.getElementById("editRank").value.trim();
+    const rankOrder = document.getElementById("editRankOrder").value.trim();
+    const active = document.getElementById("editActive").value;
+    const dbAdmin = document.getElementById("editDbAdmin").checked;
+
+    if (!name || !password || !role || !rank || !rankOrder) {
+        leaderMsg("Tölts ki minden kötelező mezőt!");
+        return;
+    }
+
+    let action = editMode === "create" ? "addEmployeeFull" : "editEmployeeFull";
+
+    const url =
+        `${SCRIPT_URL}?action=${action}` +
+        `&id=${encodeURIComponent(id)}` +
+        `&name=${encodeURIComponent(name)}` +
+        `&password=${encodeURIComponent(password)}` +
+        `&role=${encodeURIComponent(role)}` +
+        `&active=${encodeURIComponent(active)}` +
+        `&dbAdmin=${encodeURIComponent(dbAdmin)}` +
+        `&rank=${encodeURIComponent(rank)}` +
+        `&rankOrder=${encodeURIComponent(rankOrder)}`;
+
+    const res = await fetch(url);
+    const data = await res.json();
+
+    leaderMsg(data.message || "Mentve.");
+    closeModal();
+    await loadEmployees();
+}
+
+async function deleteUser(id) {
+    const emp = employees.find(e => String(e.id) === String(id));
+    if (!confirm(`Biztos törlöd ezt a felhasználót?\n\n${emp ? emp.name : id}`)) return;
+
+    const res = await fetch(`${SCRIPT_URL}?action=deleteEmployee&id=${encodeURIComponent(id)}`);
+    const data = await res.json();
+
+    leaderMsg(data.message || "Törölve.");
+    await loadEmployees();
+}
+
+async function openStats(id) {
+    const emp = employees.find(e => String(e.id) === String(id));
+    const res = await fetch(`${SCRIPT_URL}?action=getUserStats&id=${encodeURIComponent(id)}`);
+    const data = await res.json();
+
+    document.getElementById("statsAvatar").textContent = getInitials(data.name || emp?.name);
+    document.getElementById("statsName").textContent = data.name || emp?.name || "-";
+    document.getElementById("statsRank").textContent = data.rank || emp?.rank || "-";
+    document.getElementById("statsReports").textContent = data.reports || 0;
+    document.getElementById("statsMinutes").textContent = data.minutes || 0;
+
+    const list = document.getElementById("statsReportsList");
+    list.innerHTML = "";
+
+    if (!data.reportItems || data.reportItems.length === 0) {
+        list.innerHTML = `<p class="empty-text">Nincs leadott jelentés.</p>`;
+    } else {
+        data.reportItems.forEach(r => {
+            const item = document.createElement("div");
+            item.className = "mini-item";
+            item.innerHTML = `
+                <b>${r.types || "-"}</b>
+                <span>${r.imgurLink || "-"}</span>
+            `;
+            list.appendChild(item);
+        });
+    }
+
+    document.getElementById("statsModal").classList.remove("hidden");
+}
+
+function closeStatsModal() {
+    document.getElementById("statsModal").classList.add("hidden");
+}
+
+function logout() {
+    localStorage.removeItem("user");
+    window.location.href = "index.html";
+}
+
+const rankOrders = {
+    "Szekundáns Mentőápoló": 1,
+    "A Kompetenciás Mentőápoló": 2,
+    "B Kompetenciás Mentőápoló": 3,
+    "Mentőtechnikus": 4,
+    "Mentőtiszt": 5,
+    "Vezető Mentőtiszt": 6,
+    "Orvos": 7,
+    "Állomásvezető-helyettes": 8,
+    "Állomásvezető": 9,
+    "Regionális Igazgató": 10,
+    "admin": 11
+};
+
+function updateRankOrder() {
+    const rank = document.getElementById("editRank").value;
+    document.getElementById("editRankOrder").value = rankOrders[rank] || "";
+}
+
+loadEmployees();
+</script>
+
+</body>
+</html>

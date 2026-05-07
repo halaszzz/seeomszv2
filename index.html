@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>SEEMTA V2 - OMSZ</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="login-body">
+
+<div class="login-page">
+    <div class="login-box">
+        <h1>Országos Mentőszolgálat</h1>
+        <p>Bejelentkezés</p>
+
+        <input type="text" id="name" placeholder="Név">
+        <input type="password" id="password" placeholder="Jelszó">
+
+        <button onclick="login()">Bejelentkezés</button>
+        <p id="loginError"></p>
+    </div>
+</div>
+
+<script>
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_Hi2HSolTUKH8H-YeAmHh3AJqhV9lsLFSMDa85Vuobod-Z3kEJGqtLN36FuQLzROD0w/exec";
+
+async function login() {
+    const name = document.getElementById("name").value.trim();
+    const password = document.getElementById("password").value.trim();
+    const loginError = document.getElementById("loginError");
+
+    loginError.textContent = "Bejelentkezés...";
+
+    try {
+        const url = `${SCRIPT_URL}?action=login&name=${encodeURIComponent(name)}&password=${encodeURIComponent(password)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (!data.success) {
+            loginError.textContent = data.message || "Hibás név vagy jelszó!";
+            return;
+        }
+
+        localStorage.setItem("user", JSON.stringify(data.user));
+        window.location.href = "portal.html";
+
+    } catch (err) {
+        console.error(err);
+        loginError.textContent = "Kapcsolódási hiba!";
+    }
+}
+</script>
+
+</body>
+</html>
